@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OP Tool | PIAC Master Global</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cinzel:wght@400;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        op: {
+                            dark: '#030508',
+                            gold: '#E5D4B9',
+                            goldDim: 'rgba(229, 212, 185, 0.1)',
+                            accent: '#C4A484',
+                            green: '#4ade80',
+                            red: '#f87171',
+                            blue: '#60a5fa'
+                        }
+                    },
+                    fontFamily: {
+                        serif: ['Cinzel', 'serif'],
+                        sans: ['Inter', 'sans-serif'],
+                        arabic: ['Amiri', 'serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Estética Base */
+        body {
+            background-color: #030508;
+            background-image: radial-gradient(circle at 50% 0%, #1a2c42 0%, #030508 60%);
+            color: #E5D4B9;
+            overflow-x: hidden;
+            transition: background 0.5s ease;
+        }
+
+        [dir="rtl"] { font-family: 'Amiri', serif; }
+
+        /* Tarjetas */
+        .op-card {
+            background: rgba(10, 16, 26, 0.4);
+            border: 1px solid rgba(229, 212, 185, 0.15);
+            backdrop-filter: blur(8px);
+            transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            position: relative;
+            overflow: hidden;
+            transform-style: preserve-3d;
+        }
+        .op-card:hover {
+            transform: translateY(-10px) scale(1.02);
+            border-color: rgba(229, 212, 185, 0.6);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+        }
+
+        /* Modal Full Screen (Parallax) */
+        .fullscreen-modal {
+            position: fixed; inset: 0; z-index: 50;
+            background-color: #030508;
+            background-image: 
+                linear-gradient(rgba(3, 5, 8, 0.95), rgba(3, 5, 8, 0.9)),
+                url('https://images.unsplash.com/photo-1534796636912-3b95b3ab5986?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80');
+            background-attachment: fixed;
+            background-size: cover;
+            background-position: center;
+            
+            opacity: 0; pointer-events: none; transform: scale(0.95);
+            transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            overflow-y: auto;
+        }
+        .fullscreen-modal.open { opacity: 1; pointer-events: auto; transform: scale(1); }
+        .modal-content-inner { opacity: 0; transform: translateY(30px); transition: all 0.6s ease 0.2s; }
+        .fullscreen-modal.open .modal-content-inner { opacity: 1; transform: translateY(0); }
+
+        /* Botón Cerrar */
+        .close-fab {
+            position: fixed; top: 2rem; right: 2rem; z-index: 60;
+            background: rgba(0,0,0,0.5); backdrop-filter: blur(10px);
+            border: 1px solid #E5D4B9; color: #E5D4B9;
+            width: 50px; height: 50px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: all 0.3s;
+        }
+        .close-fab:hover { background: #E5D4B9; color: #030508; transform: rotate(90deg); }
+        [dir="rtl"] .close-fab { right: auto; left: 2rem; }
+
+        /* Drag & Drop */
+        .draggable-item {
+            cursor: grab;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(229, 212, 185, 0.2);
+            padding: 1rem; border-radius: 12px;
+            margin-bottom: 1rem;
+            display: flex; justify-content: space-between; align-items: center;
+            transition: all 0.2s; user-select: none; font-size: 1.1rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .draggable-item:hover { background: rgba(229, 212, 185, 0.1); border-color: #E5D4B9; transform: translateX(5px); }
+        .draggable-item:active { cursor: grabbing; transform: scale(0.98); }
+        
+        /* Palabras Clave */
+        .keyword-asset { color: #4ade80; font-weight: bold; text-shadow: 0 0 15px rgba(74, 222, 128, 0.3); }
+        .keyword-liab { color: #f87171; font-weight: bold; text-shadow: 0 0 15px rgba(248, 113, 113, 0.3); }
+        .keyword-net { color: #60a5fa; font-weight: bold; text-shadow: 0 0 15px rgba(96, 165, 250, 0.3); }
+
+        .drop-zone {
+            min-height: 300px;
+            border: 2px dashed rgba(229, 212, 185, 0.2);
+            border-radius: 20px;
+            padding: 1.5rem;
+            transition: all 0.3s;
+            background: rgba(0, 0, 0, 0.3);
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .drop-zone h4 { 
+            font-size: 1.3rem; margin-bottom: 1.5rem; 
+            text-transform: uppercase; letter-spacing: 2px; 
+            font-family: 'Cinzel', serif; text-align: center;
+        }
+        .drop-zone.drag-over { background: rgba(229, 212, 185, 0.1); border-color: #E5D4B9; transform: scale(1.02); }
+        
+        /* Feedback */
+        .feedback-msg {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            padding: 1rem 3rem; border-radius: 50px; font-weight: bold; font-size: 1.2rem;
+            z-index: 100; opacity: 0; transition: all 0.3s; pointer-events: none; transform: translate(-50%, 20px);
+        }
+        .feedback-success { background: #4ade80; color: #005f20; box-shadow: 0 10px 30px rgba(74, 222, 128, 0.4); }
+        .feedback-error { background: #f87171; color: #580000; box-shadow: 0 10px 30px rgba(248, 113, 113, 0.4); }
+
+        /* Tooltip */
+        .tip-trigger { position: relative; margin-left: 15px; cursor: help; }
+        .tip-bubble {
+            display: none;
+            position: absolute; bottom: 140%; right: -20px;
+            background: #E5D4B9; color: #030508;
+            padding: 1rem; border-radius: 10px;
+            font-size: 0.9rem; width: 250px; z-index: 50;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            text-align: center; font-weight: 600; line-height: 1.5;
+        }
+        .tip-bubble::after {
+            content: ''; position: absolute; top: 100%; right: 25px;
+            border-width: 8px; border-style: solid;
+            border-color: #E5D4B9 transparent transparent transparent;
+        }
+        .tip-trigger:hover .tip-bubble { display: block; animation: fadeIn 0.2s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .secret-method-card {
+            background: linear-gradient(145deg, #0a121e, #111a2d);
+            border: 1px solid #E5D4B9;
+            box-shadow: 0 0 50px rgba(229, 212, 185, 0.1);
+        }
+
+        /* Subtítulo dual para Árabe */
+        .subtext-dual {
+            display: block;
+            font-size: 0.75rem;
+            color: rgba(255,255,255,0.4);
+            margin-top: 4px;
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+<body dir="ltr" class="antialiased min-h-screen flex flex-col font-sans">
+
+    <button onclick="cycleLanguage()" class="fixed top-6 left-6 z-50 flex items-center gap-2 bg-op-gold/10 border border-op-gold text-op-gold px-5 py-2 rounded-full hover:bg-op-gold hover:text-op-dark transition backdrop-blur-md shadow-xl font-serif tracking-widest cursor-pointer select-none">
+        <span class="text-xl">🌍</span> <span id="lang-label">ESPAÑA</span>
+    </button>
+
+    <div id="feedback" class="feedback-msg"></div>
+
+    <header class="pt-20 pb-16 text-center relative z-10 px-4">
+        <div class="mb-12 inline-block relative group cursor-pointer transition-transform hover:scale-105 duration-700">
+            <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-op-gold/5 rounded-full blur-[100px]"></div>
+            <img src="OP SIN LETRAS.png" alt="OP Logo" class="w-72 md:w-96 mx-auto relative z-10 drop-shadow-[0_0_50px_rgba(229,212,185,0.3)]">
+        </div>
+        <h1 class="font-serif text-6xl md:text-8xl font-bold tracking-widest text-transparent bg-clip-text bg-gradient-to-b from-[#E5D4B9] via-[#fff5e6] to-[#8a785d] mb-6 drop-shadow-2xl">
+            PIAC
+        </h1>
+        <div class="inline-block border-y border-op-gold/30 py-4 px-12">
+            <p id="header-subtitle" class="font-sans text-sm md:text-xl tracking-[0.4em] text-op-gold uppercase opacity-90">
+                Proceso Integral de la Actividad Comercial
+            </p>
+        </div>
+    </header>
+
+    <main class="flex-grow px-4 md:px-16 pb-32 max-w-[1600px] mx-auto w-full z-10 relative">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10" id="cards-container"></div>
+    </main>
+
+    <div id="fullScreenModal" class="fullscreen-modal">
+        <button onclick="closeModal()" class="close-fab shadow-2xl">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+
+        <div class="container mx-auto px-4 py-20 md:py-24 max-w-6xl modal-content-inner">
+            <div id="modalContent"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- GESTIÓN IDIOMAS ---
+        const langs = ['es', 'mx', 'ar'];
+        let langIndex = 0;
+        function getCurrentLang() { return langs[langIndex]; }
+
+        // --- TEXTOS UI ---
+        const uiText = {
+            es: {
+                label: "ESPAÑA", subtitle: "Proceso Integral de la Actividad Comercial", access: "ENTRAR AL TEMA",
+                drag_instruction: "👇 Arrastra las fichas a su lugar. Pasa el ratón sobre la bombilla 💡 para ver el truco.",
+                correct_msg: "¡Correcto! 🎉", incorrect_msg: "No va ahí, inténtalo de nuevo ❌",
+                reveal_secret: "👁️ Revelar el Método Prohibido",
+                units: [
+                    { t: "El Patrimonio", d: "Estructura Económica y Financiera. Bienes, Derechos y Obligaciones." },
+                    { t: "La Mecánica", d: "Teoría de cuentas. Convenio de Cargo y Abono. Partida Doble." },
+                    { t: "Los Libros", d: "Gestión del Diario y Mayor. Problemática contable de compras y ventas." },
+                    { t: "Ciclo Contable", d: "El proceso anual: Apertura, Regularización y Cierre." },
+                    { t: "Normativa", d: "El PGC: Principios Contables obligatorios y Criterios de Valoración." },
+                    { t: "Fiscalidad", d: "El Sistema Tributario. Gestión del IVA, IRPF e Impuesto de Sociedades." }
+                ]
+            },
+            mx: {
+                label: "MÉXICO / LATAM", subtitle: "Proceso Integral de la Actividad Comercial", access: "INGRESAR",
+                drag_instruction: "👇 Arrastra las fichas. Toca el foco 💡 para el tip.",
+                correct_msg: "¡Eso es! ✅", incorrect_msg: "Nop, intenta en otro lado ❌",
+                reveal_secret: "👁️ Ver la Técnica Secreta",
+                units: [
+                    { t: "El Patrimonio", d: "Bienes, Derechos y Obligaciones (Activo, Pasivo, Capital)." },
+                    { t: "La Mecánica", d: "Teoría de la Partida Doble. Cargos y Abonos." },
+                    { t: "Los Libros", d: "Libro Diario y Mayor. Registro de Mercancías." },
+                    { t: "Ciclo Contable", d: "Proceso completo: Apertura, Ajustes y Cierre." },
+                    { t: "Normatividad", d: "Normas de Información Financiera (NIF) y Valuación." },
+                    { t: "Fiscalidad", d: "Impuestos Federales: IVA, ISR." }
+                ]
+            },
+            ar: {
+                label: "العربية", subtitle: "العملية الشاملة للنشاط التجاري", access: "ادخل الموضوع",
+                drag_instruction: "👇 اسحب البطاقات. مرر الماوس فوق المصباح 💡 للحصول على تلميح.",
+                correct_msg: "ممتاز! ✅", incorrect_msg: "خطأ، حاول مرة أخرى ❌",
+                reveal_secret: "👁️ كشف الطريقة السرية",
+                units: [
+                    { t: "الأصول (El Patrimonio)", d: "الهيكل الاقتصادي والمالي. الممتلكات والحقوق والالتزامات." },
+                    { t: "الآلية (La Mecánica)", d: "نظرية الحسابات. اتفاقية المدين والدائن. القيد المزدوج." },
+                    { t: "الدفاتر (Los Libros)", d: "إدارة اليومية والأستاذ. مشاكل محاسبة المشتريات والمبيعات." },
+                    { t: "الدورة (El Ciclo)", d: "العملية السنوية: الافتتاح، التسوية والإغلاق." },
+                    { t: "اللوائح (Normativa)", d: "المخطط العام للمحاسبة: المبادئ الإلزامية ومعايير التقييم." },
+                    { t: "الضرائب (Fiscalidad)", d: "النظام الضريبي. إدارة ضريبة القيمة المضافة والدخل." }
+                ]
+            }
+        };
+
+        // --- CONTENIDO Y EJERCICIOS ---
+        const unitsContent = {
+            1: {
+                title: { es: "1. El Patrimonio", mx: "1. El Patrimonio", ar: "1. الأصول التجارية" },
+                intro: {
+                    es: `
+                        <div class="mb-12">
+                            <button id="secretBtn" onclick="revealSecret()" class="w-full py-4 bg-gradient-to-r from-gray-900 to-black border border-op-gold/40 rounded-2xl text-op-gold font-serif tracking-widest hover:border-op-gold hover:shadow-[0_0_30px_rgba(229,212,185,0.2)] transition transform hover:scale-[1.01] flex justify-center items-center gap-3 text-lg">
+                                <span class="text-2xl">👁️</span> Revelar el Método Prohibido
+                            </button>
+                            
+                            <div id="secretMethod" class="hidden mt-8 secret-method-card rounded-2xl p-10 animate-fade-in relative overflow-hidden">
+                                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-op-gold to-transparent"></div>
+                                <h4 class="text-center text-3xl font-serif text-white mb-10">El Método: "¿Nos ayuda, nos aprieta o nos pertenece?"</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                                    <div class="bg-black/40 p-8 rounded-xl border border-op-green/30 hover:border-op-green transition hover:-translate-y-2 duration-300">
+                                        <div class="text-5xl mb-6 text-center">🟢</div>
+                                        <h5 class="text-op-green font-bold text-2xl mb-4 text-center">ACTIVO</h5>
+                                        <p class="text-gray-300 text-center italic text-lg mb-4">"Lo que nos ayuda"</p>
+                                        <p class="text-gray-400 leading-relaxed">¿Esto es algo que la empresa TIENE y le ayuda a trabajar, vender o cobrar, sin tener que devolverlo?</p>
+                                    </div>
+                                    <div class="bg-black/40 p-8 rounded-xl border border-op-red/30 hover:border-op-red transition hover:-translate-y-2 duration-300">
+                                        <div class="text-5xl mb-6 text-center">🔴</div>
+                                        <h5 class="text-op-red font-bold text-2xl mb-4 text-center">PASIVO</h5>
+                                        <p class="text-gray-300 text-center italic text-lg mb-4">"Lo que nos aprieta"</p>
+                                        <p class="text-gray-400 leading-relaxed">¿Esto es algo que tarde o temprano nos va a APRETAR porque tendremos que PAGARLO o devolverlo?</p>
+                                    </div>
+                                    <div class="bg-black/40 p-8 rounded-xl border border-op-blue/30 hover:border-op-blue transition hover:-translate-y-2 duration-300">
+                                        <div class="text-5xl mb-6 text-center">🔵</div>
+                                        <h5 class="text-op-blue font-bold text-2xl mb-4 text-center">NETO</h5>
+                                        <p class="text-gray-300 text-center italic text-lg mb-4">"Lo que nos pertenece"</p>
+                                        <p class="text-gray-400 leading-relaxed">Si vendiéramos todo y pagáramos todo, ¿esto es lo que se quedarían los DUEÑOS de la empresa?</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `,
+                    mx: `<div class="mb-12"><button id="secretBtn" onclick="revealSecret()" class="w-full py-4 bg-gray-900 border border-op-gold/40 rounded-2xl text-op-gold font-serif text-xl tracking-widest">👁️ Ver la Técnica Secreta</button>
+                        <div id="secretMethod" class="hidden mt-8 secret-method-card rounded-2xl p-10 animate-fade-in">
+                            <h4 class="text-center text-2xl text-white mb-6">Método: "¿Ayuda, Compromete o es Nuestro?"</h4>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
+                                <div class="p-4 bg-black/40 rounded border border-op-green/20"><h5 class="text-op-green font-bold mb-2">ACTIVO (Ayuda)</h5><p class="text-gray-400">Recursos para generar dinero.</p></div>
+                                <div class="p-4 bg-black/40 rounded border border-op-red/20"><h5 class="text-op-red font-bold mb-2">PASIVO (Compromete)</h5><p class="text-gray-400">Deudas que presionan.</p></div>
+                                <div class="p-4 bg-black/40 rounded border border-op-blue/20"><h5 class="text-op-blue font-bold mb-2">CAPITAL (Nuestro)</h5><p class="text-gray-400">Valor real para los dueños.</p></div>
+                            </div>
+                        </div></div>`,
+                    ar: `<div class="mb-12"><button id="secretBtn" onclick="revealSecret()" class="w-full py-4 bg-gray-900 border border-op-gold/40 rounded-2xl text-op-gold font-serif text-xl tracking-widest">👁️ كشف الطريقة السرية</button>
+                        <div id="secretMethod" class="hidden mt-8 secret-method-card rounded-2xl p-10 animate-fade-in text-right">
+                            <h4 class="text-center text-2xl text-white mb-6">طريقة: "هل يساعدنا، يضغط علينا أم يخصنا؟"</h4>
+                            <ul class="space-y-4 text-lg text-gray-300">
+                                <li>🟢 <strong>أصول (ACTIVO):</strong> موارد نملكها وتساعدنا في العمل. <span class="subtext-dual">Cosas que tenemos y nos ayudan.</span></li>
+                                <li>🔴 <strong>خصوم (PASIVO):</strong> ديون تضغط علينا للدفع. <span class="subtext-dual">Deudas que nos aprietan.</span></li>
+                                <li>🔵 <strong>صافي (NETO):</strong> ما يتبقى للمالكين بعد سداد الديون. <span class="subtext-dual">Lo que realmente nos pertenece.</span></li>
+                            </ul>
+                        </div></div>`
+                },
+                exercises: [
+                    { id: 'e1', type: 'activo', es: 'Dinero en <span class="keyword-asset">Caja</span>', mx: 'Efectivo en Caja', ar: 'نقد في الصندوق', tip_es: 'Te ayuda a pagar ya. ACTIVO.', tip_mx: 'Disponible inmediato. ACTIVO.', tip_ar: 'يساعدك في الدفع. أصل.' },
+                    { id: 'e2', type: 'activo', es: '<span class="keyword-asset">Furgoneta</span> de reparto', mx: '<span class="keyword-asset">Camioneta</span>', ar: 'شاحنة توصيل', tip_es: 'Te ayuda a repartir. ACTIVO.', tip_mx: 'Equipo de transporte. ACTIVO.', tip_ar: 'تساعدك في العمل. أصل.' },
+                    { id: 'e3', type: 'pasivo', es: '<span class="keyword-liab">Deuda</span> Banco', mx: '<span class="keyword-liab">Préstamo</span>', ar: 'دين للبنك', tip_es: 'Te aprieta. PASIVO.', tip_mx: 'Obligación. PASIVO.', tip_ar: 'التزام. خصم.' },
+                    { id: 'e4', type: 'neto', es: '<span class="keyword-net">Capital</span> Social', mx: '<span class="keyword-net">Capital</span>', ar: 'رأس المال', tip_es: 'Es de los dueños. NETO.', tip_mx: 'Patrimonio. CAPITAL.', tip_ar: 'للشركاء. صافي.' },
+                    { id: 'e5', type: 'pasivo', es: 'Factura <span class="keyword-liab">Pendiente</span>', mx: 'Cuenta por <span class="keyword-liab">Pagar</span>', ar: 'فاتورة معلقة', tip_es: 'Te aprieta pagar. PASIVO.', tip_mx: 'Pasivo a corto plazo.', tip_ar: 'دين. خصم.' },
+                    { id: 'e6', type: 'activo', es: 'Cliente <span class="keyword-asset">me debe</span>', mx: 'Cuentas por <span class="keyword-asset">Cobrar</span>', ar: 'عميل يدين لي', tip_es: 'Derecho de cobro. ACTIVO.', tip_mx: 'Exigible. ACTIVO.', tip_ar: 'حق. أصل.' },
+                    { id: 'e7', type: 'activo', es: 'Un <span class="keyword-asset">Ordenador</span>', mx: '<span class="keyword-asset">Computadora</span>', ar: 'كمبيوتر', tip_es: 'Herramienta. ACTIVO.', tip_mx: 'Equipo cómputo. ACTIVO.', tip_ar: 'أداة. أصل.' },
+                    { id: 'e8', type: 'pasivo', es: 'Hacienda <span class="keyword-liab">Acreedora</span>', mx: 'Impuestos por <span class="keyword-liab">Pagar</span>', ar: 'ضرائب للدفع', tip_es: 'Debes al estado. PASIVO.', tip_mx: 'Pasivo fiscal.', tip_ar: 'دين ضريبي. خصم.' },
+                    { id: 'e9', type: 'activo', es: 'Hacienda <span class="keyword-asset">Deudora</span>', mx: 'Saldo a <span class="keyword-asset">Favor</span>', ar: 'ضرائب مستردة', tip_es: 'El estado te debe. ACTIVO.', tip_mx: 'Activo fiscal.', tip_ar: 'حق ضريبي. أصل.' },
+                    { id: 'e10', type: 'neto', es: '<span class="keyword-net">Reservas</span>', mx: '<span class="keyword-net">Utilidades</span> Retenidas', ar: 'احتياطيات', tip_es: 'Ahorro de la empresa. NETO.', tip_mx: 'Ganancia guardada. CAPITAL.', tip_ar: 'أرباح مدخرة. صافي.' }
+                ],
+                zones: ['activo', 'pasivo', 'neto'],
+                labels: { 
+                    es: ['ACTIVO (Ayuda)', 'PASIVO (Aprieta)', 'NETO (Pertenece)'], 
+                    mx: ['ACTIVO (Recursos)', 'PASIVO (Deudas)', 'CAPITAL (Dueños)'],
+                    ar: ['أصول', 'خصوم', 'صافي'] 
+                }
+            },
+            2: {
+                title: { es: "2. La Mecánica", mx: "2. La Mecánica", ar: "2. الآلية" },
+                intro: { 
+                    es: `<p class="mb-8 text-xl text-center text-gray-300">El método de los bolsillos: <strong>DEBE (Izquierda)</strong> = Entra lo bueno o pierdes dinero (Gasto). <strong>HABER (Derecha)</strong> = Sale lo bueno o ganas dinero (Ingreso).</p>`, 
+                    mx: `<p class="mb-8 text-xl text-center">Regla de la T: <br><strong>CARGO (Izq):</strong> +Activo o +Gasto. <br><strong>ABONO (Der):</strong> +Pasivo o +Ingreso.</p>`,
+                    ar: `<p class="mb-8 text-xl text-center">قاعدة الجيوب: <br><strong>مدين (يسار):</strong> دخول أصول أو مصاريف. <br><strong>دائن (يمين):</strong> خروج أصول أو إيرادات.</p>` 
+                },
+                exercises: [
+                    { id: 'm1', type: 'debe', es: 'Compro Coche (<span class="keyword-asset">Entra</span>)', mx: 'Compro Auto', ar: 'شراء سيارة', tip_es: 'Entra bien -> DEBE', tip_mx: 'Aumenta Activo -> CARGO', tip_ar: 'دخول أصل' },
+                    { id: 'm2', type: 'haber', es: '<span class="keyword-liab">Salida</span> de dinero banco', mx: 'Salida Bancos', ar: 'خروج نقد', tip_es: 'El dinero se va -> HABER', tip_mx: 'Disminuye Activo -> ABONO', tip_ar: 'خروج مال' },
+                    { id: 'm3', type: 'debe', es: '<span class="keyword-asset">Gasto</span> de Luz', mx: 'Gasto Luz', ar: 'مصروف كهرباء', tip_es: 'Los gastos siempre nacen por el DEBE', tip_mx: 'Gasto -> CARGO', tip_ar: 'مصروف' },
+                    { id: 'm4', type: 'haber', es: 'Pido <span class="keyword-liab">Préstamo</span>', mx: 'Obtengo Crédito', ar: 'طلب قرض', tip_es: 'Nace una deuda -> HABER', tip_mx: 'Aumenta Pasivo -> ABONO', tip_ar: 'نشوء دين' },
+                    { id: 'm5', type: 'haber', es: '<span class="keyword-net">Venta</span> (Ingreso)', mx: 'Ventas', ar: 'مبيعات', tip_es: 'Las ganancias siempre nacen por el HABER', tip_mx: 'Ingreso -> ABONO', tip_ar: 'ربح' },
+                    { id: 'm6', type: 'debe', es: 'Cliente paga (<span class="keyword-asset">Entra</span> dinero)', mx: 'Cobro Cliente', ar: 'دفع عميل', tip_es: 'Entra dinero -> DEBE', tip_mx: 'Aumenta Banco -> CARGO', tip_ar: 'دخول مال' },
+                    { id: 'm7', type: 'debe', es: 'Pago deuda (<span class="keyword-liab">Baja</span> Pasivo)', mx: 'Pago a Proveedor', ar: 'سداد دين', tip_es: 'Si pagas, la deuda desaparece -> DEBE', tip_mx: 'Disminuye Pasivo -> CARGO', tip_ar: 'نقصان دين' },
+                    { id: 'm8', type: 'haber', es: 'Compra a crédito (Nace <span class="keyword-liab">Deuda</span>)', mx: 'Compra a Crédito', ar: 'شراء بالدين', tip_es: 'Aumenta lo que debes -> HABER', tip_mx: 'Aumenta Pasivo -> ABONO', tip_ar: 'زيادة الدين' }
+                ],
+                zones: ['debe', 'haber'],
+                labels: { es: ['DEBE (Entradas/Gastos)', 'HABER (Salidas/Ingresos)'], mx: ['CARGO (Debe)', 'ABONO (Haber)'], ar: ['مدين', 'دائن'] }
+            },
+            3: {
+                title: { es: "3. Libros y Gestión", mx: "3. Libros y Cuentas", ar: "3. الدفاتر" },
+                intro: { es: `<p class="mb-8 text-xl text-gray-300">Clasifica: <strong>Grupo 6 (Gastos/Compras)</strong> al DEBE. <strong>Grupo 7 (Ingresos/Ventas)</strong> al HABER.</p>`, mx: `<p class="mb-4 text-gray-300">Clasifica Cuentas de Resultados.</p>`, ar: `<p class="mb-4 text-gray-300">تصنيف حسابات النتائج.</p>` },
+                exercises: [
+                    { id: 'l1', type: 'gasto', es: '(600) <span class="keyword-asset">Compra</span> mercaderías', mx: 'Compras', ar: 'شراء', tip_es: 'Gasto -> Debe', tip_mx: 'Costo -> Cargo', tip_ar: 'مصروف' },
+                    { id: 'l2', type: 'ingreso', es: '(700) <span class="keyword-net">Venta</span> mercaderías', mx: 'Ventas', ar: 'بيع', tip_es: 'Ingreso -> Haber', tip_mx: 'Ingreso -> Abono', tip_ar: 'إيراد' },
+                    { id: 'l3', type: 'gasto', es: '(621) <span class="keyword-asset">Alquileres</span>', mx: 'Rentas', ar: 'إيجار', tip_es: 'Gasto', tip_mx: 'Gasto', tip_ar: 'مصروف' },
+                    { id: 'l4', type: 'gasto', es: '(640) <span class="keyword-asset">Sueldos</span>', mx: 'Nómina', ar: 'رواتب', tip_es: 'Gasto', tip_mx: 'Gasto', tip_ar: 'مصروف' },
+                    { id: 'l5', type: 'gasto', es: '(624) <span class="keyword-asset">Transportes</span>', mx: 'Fletes', ar: 'نقل', tip_es: 'Gasto', tip_mx: 'Gasto', tip_ar: 'مصروف' },
+                    { id: 'l6', type: 'gasto', es: '(628) <span class="keyword-asset">Suministros</span>', mx: 'Servicios', ar: 'إمدادات', tip_es: 'Gasto', tip_mx: 'Gasto', tip_ar: 'مصروف' },
+                    { id: 'l7', type: 'ingreso', es: '(759) Ingresos <span class="keyword-net">Diversos</span>', mx: 'Otros Productos', ar: 'إيرادات متنوعة', tip_es: 'Ingreso', tip_mx: 'Ingreso', tip_ar: 'إيراد' },
+                    { id: 'l8', type: 'ingreso', es: '(752) Ingresos <span class="keyword-net">Arrendamientos</span>', mx: 'Productos Financieros', ar: 'إيراد إيجار', tip_es: 'Ingreso', tip_mx: 'Ingreso', tip_ar: 'إيراد' },
+                    { id: 'l9', type: 'gasto', es: '(627) Publicidad', mx: 'Publicidad', ar: 'دعاية', tip_es: 'Gasto', tip_mx: 'Gasto Venta', tip_ar: 'مصروف' }
+                ],
+                zones: ['gasto', 'ingreso'],
+                labels: { es: ['GASTOS (Debe)', 'INGRESOS (Haber)'], mx: ['EGRESOS (Debe)', 'INGRESOS (Haber)'], ar: ['مصاريف', 'إيرادات'] }
+            },
+            4: {
+                title: { es: "4. Ciclo Contable", mx: "4. Ciclo Contable", ar: "4. الدورة المحاسبية" },
+                intro: { es: `<p class="mb-8 text-xl text-gray-300">Pon orden cronológico al caos.</p>`, mx: `<p class="mb-4">Proceso anual.</p>`, ar: `<p class="mb-4">العملية السنوية.</p>` },
+                exercises: [
+                    { id: 'c1', type: 'apertura', es: '1. Asiento <span class="keyword-net">Apertura</span>', mx: '1. Asiento Apertura', ar: 'قيد الافتتاح', tip_es: '1 Enero', tip_mx: 'Inicio ejercicio', tip_ar: 'افتتاح' },
+                    { id: 'c2', type: 'gestion', es: '2. Registro Operaciones', mx: '2. Operaciones', ar: 'تسجيل العمليات', tip_es: 'Todo el año', tip_mx: 'Diario', tip_ar: 'يومي' },
+                    { id: 'c3', type: 'gestion', es: '3. Balance Comprobación', mx: '3. Balanza Comprobación', ar: 'ميزان المراجعة', tip_es: 'Trimestral', tip_mx: 'Mensual', tip_ar: 'دوري' },
+                    { id: 'c4', type: 'regu', es: '4. Reg. <span class="keyword-asset">Existencias</span> (610)', mx: '4. Ajuste Inventario', ar: 'تسوية المخزون', tip_es: '31 Dic', tip_mx: 'Ajuste', tip_ar: 'تسوية' },
+                    { id: 'c5', type: 'regu', es: '5. Reg. <span class="keyword-net">Resultados</span> (129)', mx: '5. Pérdidas y Ganancias', ar: 'تسوية النتائج', tip_es: '31 Dic', tip_mx: 'Cierre PyG', tip_ar: 'نتائج' },
+                    { id: 'c6', type: 'cierre', es: '6. Asiento <span class="keyword-liab">Cierre</span>', mx: '6. Cierre Contable', ar: 'قيد الإغلاق', tip_es: '31 Dic', tip_mx: 'Cierre final', tip_ar: 'إغلاق' },
+                    { id: 'c7', type: 'regu', es: 'Baja Existencias Iniciales', mx: 'Cancelar Inv. Inicial', ar: 'إلغاء أولي', tip_es: '(610) a (300)', tip_mx: 'Ajuste', tip_ar: 'تسوية' },
+                    { id: 'c8', type: 'regu', es: 'Alta Existencias Finales', mx: 'Reconocer Inv. Final', ar: 'تسجيل نهائي', tip_es: '(300) a (610)', tip_mx: 'Ajuste', tip_ar: 'تسوية' }
+                ],
+                zones: ['apertura', 'gestion', 'regu', 'cierre'],
+                labels: { es: ['APERTURA (1 Ene)', 'DURANTE EL AÑO', 'REGULARIZACIÓN (31 Dic)', 'CIERRE (31 Dic)'], mx: ['APERTURA', 'OPERACIÓN', 'AJUSTES', 'CIERRE'], ar: ['افتتاح', 'إدارة', 'تسوية', 'إغلاق'] }
+            },
+            5: {
+                title: { es: "5. Normativa y Valoración", mx: "5. Normatividad", ar: "5. اللوائح والتقييم" },
+                intro: { es: `<p class="mb-8 text-xl text-gray-300"><strong>Carrito de la Compra:</strong> ¿Qué sumamos al coste? + Principios Contables.</p>`, mx: `<p class="mb-4">Costo de Adquisición y Postulados.</p>`, ar: `<p class="mb-4">تكلفة الشراء والمبادئ.</p>` },
+                exercises: [
+                    // VALORACIÓN
+                    { id: 'v1', type: 'suma', es: 'Precio Factura', mx: 'Precio Factura', ar: 'سعر الفاتورة', tip_es: 'Base', tip_mx: 'Base', tip_ar: 'أساس' },
+                    { id: 'v2', type: 'resta', es: '<span class="keyword-net">Descuento</span>', mx: 'Descuento', ar: 'خصم', tip_es: 'Resta valor', tip_mx: 'Menor costo', tip_ar: 'طرح' },
+                    { id: 'v3', type: 'suma', es: 'Gastos Transporte', mx: 'Fletes', ar: 'نقل', tip_es: 'Suma', tip_mx: 'Suma', tip_ar: 'جمع' },
+                    { id: 'v4', type: 'suma', es: 'Seguro transporte', mx: 'Seguros', ar: 'تأمين', tip_es: 'Suma', tip_mx: 'Suma', tip_ar: 'جمع' },
+                    { id: 'v5', type: 'ignora', es: '<span class="keyword-asset">IVA</span> Deducible', mx: '<span class="keyword-asset">IVA</span> Acreditable', ar: 'ضريبة', tip_es: 'NO es coste (se recupera).', tip_mx: 'Impuesto a favor.', tip_ar: 'تجاهل' },
+                    { id: 'v6', type: 'suma', es: 'Aranceles Aduana', mx: 'Derechos Aduana', ar: 'جمارك', tip_es: 'Impuesto no recuperable -> Suma', tip_mx: 'Suma', tip_ar: 'جمع' },
+                    // PRINCIPIOS
+                    { id: 'p1', type: 'devengo', es: 'Registro luz Dic. pago Ene.', mx: 'Registro luz Dic.', ar: 'استحقاق', tip_es: 'Devengo (cuando ocurre)', tip_mx: 'Devengación', tip_ar: 'استحقاق' },
+                    { id: 'p2', type: 'prudencia', es: 'Pérdida posible = Contabilizar', mx: 'Pérdida posible = Registrar', ar: 'حيطة', tip_es: 'Prudencia (Riesgos)', tip_mx: 'Prudencia', tip_ar: 'حيطة' },
+                    { id: 'p3', type: 'prudencia', es: 'Beneficio posible = NO Contabilizar', mx: 'Ganancia = No hasta venta', ar: 'حيطة', tip_es: 'Prudencia', tip_mx: 'Prudencia', tip_ar: 'حيطة' },
+                    { id: 'p4', type: 'nocomp', es: 'No restar Deudas de Activos', mx: 'No compensar', ar: 'عدم مقاصة', tip_es: 'No Compensación', tip_mx: 'Prohibido compensar', tip_ar: 'عدم مقاصة' },
+                    { id: 'p5', type: 'uniform', es: 'Usar siempre mismo método', mx: 'Consistencia', ar: 'ثبات', tip_es: 'Uniformidad', tip_mx: 'Consistencia', tip_ar: 'ثبات' },
+                    { id: 'p6', type: 'relativa', es: 'Ignorar pérdida 1 céntimo', mx: 'Ignorar error minúsculo', ar: 'أهمية نسبية', tip_es: 'Importancia Relativa', tip_mx: 'Importancia Relativa', tip_ar: 'أهمية' }
+                ],
+                zones: ['suma', 'resta', 'ignora', 'devengo', 'prudencia'],
+                overrideTypes: { 'nocomp': 'devengo', 'uniform': 'devengo', 'relativa': 'devengo' }, 
+                labels: { 
+                    es: ['SUMAR AL COSTE', 'RESTAR', 'IGNORAR', 'PRINCIPIOS (Reglas)', 'PRUDENCIA (Riesgos)'], 
+                    mx: ['SUMAR A COSTO', 'RESTAR', 'NO ES COSTO', 'POSTULADOS', 'PRUDENCIA'],
+                    ar: ['جمع', 'طرح', 'تجاهل', 'مبادئ', 'حيطة'] 
+                }
+            },
+            6: {
+                title: { es: "6. Fiscalidad", mx: "6. Fiscalidad", ar: "6. الضرائب" },
+                intro: { es: `<p class="mb-8 text-xl text-gray-300">Tipos de Tributos.</p>`, mx: `<p class="mb-4">Impuestos.</p>`, ar: `<p>...</p>` },
+                exercises: [
+                    // CLASIFICACIÓN
+                    { id: 't1', type: 'tasa', es: 'Tasa Basuras', mx: 'Derechos (Basura)', ar: 'رسوم نفايات', tip_es: 'Servicio público -> TASA', tip_mx: 'Pago por servicio', tip_ar: 'رسوم' },
+                    { id: 't2', type: 'tasa', es: 'Tasa Universitaria', mx: 'Cuotas inscripción', ar: 'رسوم جامعة', tip_es: 'Servicio educativo -> TASA', tip_mx: 'Derecho', tip_ar: 'رسوم' },
+                    { id: 't3', type: 'contrib', es: 'Asfaltado Calle', mx: 'Contribución Mejoras', ar: 'مساهمة', tip_es: 'Obra pública -> CONTRIBUCIÓN', tip_mx: 'Obras públicas', tip_ar: 'مساهمة' },
+                    // IMPUESTOS
+                    { id: 'f1', type: 'directo', es: '<span class="keyword-net">IRPF</span> (Renta)', mx: '<span class="keyword-net">ISR</span> (Personas)', ar: 'IRPF', tip_es: 'Grava Renta -> DIRECTO', tip_mx: 'Sobre Renta -> DIRECTO', tip_ar: 'مباشر' },
+                    { id: 'f2', type: 'indirecto', es: '<span class="keyword-liab">IVA</span> (Consumo)', mx: '<span class="keyword-liab">IVA</span>', ar: 'IVA', tip_es: 'Grava Consumo -> INDIRECTO', tip_mx: 'Al consumo -> INDIRECTO', tip_ar: 'غير مباشر' },
+                    { id: 'f3', type: 'directo', es: '<span class="keyword-net">IS</span> (Sociedades)', mx: '<span class="keyword-net">ISR</span> (Empresas)', ar: 'IS', tip_es: 'Beneficio Empresa -> DIRECTO', tip_mx: 'Renta Empresas -> DIRECTO', tip_ar: 'شركات' },
+                    { id: 'f4', type: 'indirecto', es: 'Imp. Hidrocarburos', mx: 'IEPS (Gasolina)', ar: 'وقود', tip_es: 'Consumo específico -> INDIRECTO', tip_mx: 'Especial -> INDIRECTO', tip_ar: 'غير مباشر' },
+                    { id: 'f5', type: 'directo', es: 'IAE (Actividades)', mx: 'Imp. Estatal', ar: 'IAE', tip_es: 'Por tener negocio -> DIRECTO', tip_mx: 'Directo', tip_ar: 'مباشر' },
+                    { id: 'f6', type: 'directo', es: 'Plusvalía Municipal', mx: 'ISAI', ar: 'Plusvalía', tip_es: 'Aumento valor -> DIRECTO', tip_mx: 'Directo', tip_ar: 'مباشر' }
+                ],
+                zones: ['tasa', 'contrib', 'directo', 'indirecto'],
+                labels: { 
+                    es: ['TASA', 'CONTRIBUCIÓN', 'IMP. DIRECTO', 'IMP. INDIRECTO'], 
+                    mx: ['DERECHOS', 'CONTRIBUCIÓN MEJORA', 'IMP. DIRECTO (ISR)', 'IMP. INDIRECTO (IVA)'],
+                    ar: ['رسوم', 'مساهمة', 'مباشر', 'غير مباشر'] 
+                }
+            }
+        };
+
+        // --- FUNCIONES PRINCIPALES ---
+        function renderCards() {
+            const container = document.getElementById('cards-container');
+            container.innerHTML = '';
+            const lang = getCurrentLang();
+            const t = uiText[lang];
+            
+            for (let i = 1; i <= 6; i++) {
+                container.innerHTML += `
+                <div class="op-card rounded-2xl p-10 cursor-pointer flex flex-col h-full group" onclick="openUnit(${i})">
+                    <div class="flex justify-between items-center mb-8">
+                        <span class="font-serif text-6xl text-op-gold/20 group-hover:text-op-gold transition duration-500">0${i}</span>
+                        <div class="h-[1px] bg-op-gold/20 w-full ml-6 group-hover:bg-op-gold transition duration-500"></div>
+                    </div>
+                    <h2 class="font-serif text-3xl text-white group-hover:text-op-gold transition mb-4">${t.units[i-1].t}</h2>
+                    <p class="text-gray-400 text-base leading-relaxed mb-8 flex-grow">${t.units[i-1].d}</p>
+                    <div class="mt-auto pt-6 border-t border-white/5 flex justify-between items-center">
+                        <span class="text-sm font-bold text-op-gold tracking-widest border border-op-gold/30 px-6 py-3 rounded-full group-hover:bg-op-gold group-hover:text-op-dark transition">${t.access}</span>
+                    </div>
+                </div>`;
+            }
+        }
+
+        function openUnit(id) {
+            const modal = document.getElementById('fullScreenModal');
+            const contentDiv = document.getElementById('modalContent');
+            const unit = unitsContent[id];
+            const lang = getCurrentLang();
+            const t = uiText[lang];
+
+            let exercisesHTML = `<div class="mt-16 border-t border-op-gold/20 pt-12">
+                <h3 class="font-serif text-3xl text-white mb-8 text-center">🎮 ${t.drag_instruction}</h3>
+                
+                <div class="grid grid-cols-1 md:grid-cols-${unit.zones.length > 4 ? 3 : unit.zones.length} gap-6 mb-12">`;
+            
+            unit.zones.forEach((zone, idx) => {
+                let colorClass = 'border-gray-500 text-gray-400';
+                if(zone.match(/activo|debe|suma|tasa/)) colorClass = 'border-op-green text-op-green bg-op-green/5';
+                else if(zone.match(/pasivo|haber|resta|contrib/)) colorClass = 'border-op-red text-op-red bg-op-red/5';
+                else if(zone.match(/neto|directo|devengo/)) colorClass = 'border-op-blue text-op-blue bg-op-blue/5';
+                
+                exercisesHTML += `
+                    <div class="drop-zone ${colorClass}" data-type="${zone}">
+                        <h4 class="font-bold text-center pointer-events-none text-sm md:text-base">${unit.labels[lang][idx]}</h4>
+                    </div>`;
+            });
+
+            exercisesHTML += `</div><div class="flex flex-wrap justify-center gap-4 p-6 bg-white/5 rounded-2xl" id="items-pool">`;
+            
+            const shuffled = [...unit.exercises].sort(() => Math.random() - 0.5);
+            shuffled.forEach(item => {
+                let dropType = item.type;
+                if (unit.overrideTypes && unit.overrideTypes[item.type]) dropType = unit.overrideTypes[item.type];
+
+                exercisesHTML += `
+                    <div class="draggable-item text-white relative group border-l-4 border-op-gold/50 shadow-lg" draggable="true" id="${item.id}" data-type="${dropType}">
+                        <span>${item[lang] || item['es']}</span>
+                        <div class="relative ml-4 tip-trigger">
+                            <button class="text-2xl hover:text-op-gold transition transform hover:scale-110 focus:outline-none">💡</button>
+                            <div class="tip-bubble pointer-events-none">
+                                ${item['tip_' + lang] || item['tip_es']}
+                            </div>
+                        </div>
+                    </div>`;
+            });
+
+            exercisesHTML += `</div></div>`;
+
+            contentDiv.innerHTML = `
+                <div class="max-w-4xl mx-auto">
+                    <h1 class="font-serif text-5xl md:text-7xl text-op-gold mb-8 text-center drop-shadow-lg">${unit.title[lang] || unit.title['es']}</h1>
+                    <div class="text-gray-300 leading-relaxed text-lg md:text-xl">${unit.intro[lang] || unit.intro['es']}</div>
+                    ${exercisesHTML}
+                </div>
+            `;
+
+            modal.classList.add('open');
+            document.body.style.overflow = 'hidden';
+            initDragDrop();
+        }
+
+        function closeModal() {
+            document.getElementById('fullScreenModal').classList.remove('open');
+            document.body.style.overflow = 'auto';
+        }
+
+        function revealSecret() {
+            const btn = document.getElementById('secretBtn');
+            const secretDiv = document.getElementById('secretMethod');
+            btn.style.display = 'none';
+            secretDiv.classList.remove('hidden');
+        }
+
+        function cycleLanguage() {
+            langIndex = (langIndex + 1) % langs.length;
+            const newLang = getCurrentLang();
+            document.body.dir = newLang === 'ar' ? 'rtl' : 'ltr';
+            
+            const labels = { 'es': 'ESPAÑA', 'mx': 'MÉXICO', 'ar': 'العربية' };
+            document.getElementById('lang-label').textContent = labels[newLang];
+            document.getElementById('header-subtitle').textContent = uiText[newLang].subtitle;
+            
+            renderCards();
+        }
+
+        // --- DRAG ENGINE ---
+        function initDragDrop() {
+            const items = document.querySelectorAll('.draggable-item');
+            const zones = document.querySelectorAll('.drop-zone');
+
+            items.forEach(item => {
+                item.addEventListener('dragstart', e => {
+                    e.dataTransfer.setData('id', e.target.id);
+                    e.dataTransfer.setData('type', e.target.dataset.type);
+                    setTimeout(() => e.target.classList.add('opacity-50'), 0);
+                });
+                item.addEventListener('dragend', e => e.target.classList.remove('opacity-50'));
+                item.addEventListener('touchstart', handleTouchStart, {passive: false});
+                item.addEventListener('touchend', handleTouchEnd);
+            });
+
+            zones.forEach(zone => {
+                zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('bg-white/10'); });
+                zone.addEventListener('dragleave', e => zone.classList.remove('bg-white/10'));
+                zone.addEventListener('drop', handleDrop);
+            });
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            const zone = e.currentTarget;
+            zone.classList.remove('bg-white/10');
+            const id = e.dataTransfer.getData('id');
+            const type = e.dataTransfer.getData('type');
+            const item = document.getElementById(id);
+            validateMove(item, type, zone);
+        }
+
+        let touchItem = null;
+        function handleTouchStart(e) { touchItem = this; }
+        function handleTouchEnd(e) {
+            if (!touchItem) return;
+            const touch = e.changedTouches[0];
+            const zone = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('.drop-zone');
+            if (zone) validateMove(touchItem, touchItem.dataset.type, zone);
+            touchItem = null;
+        }
+
+        function validateMove(item, type, zone) {
+            const feedback = document.getElementById('feedback');
+            const lang = getCurrentLang();
+            
+            if (type === zone.dataset.type) {
+                zone.appendChild(item);
+                item.draggable = false;
+                item.classList.remove('draggable-item', 'border-l-4', 'border-op-gold/50');
+                item.innerHTML = item.querySelector('span').innerHTML; 
+                item.className = "w-full p-4 bg-op-gold/10 border border-op-gold text-white mb-3 rounded-lg font-bold text-center animate-pulse shadow-lg";
+                
+                feedback.textContent = uiText[lang].correct_msg;
+                feedback.className = "feedback-msg feedback-success";
+            } else {
+                feedback.textContent = uiText[lang].incorrect_msg;
+                feedback.className = "feedback-msg feedback-error";
+                if(navigator.vibrate) navigator.vibrate(200);
+            }
+            
+            feedback.style.opacity = '1';
+            feedback.style.transform = 'translate(-50%, 0)';
+            setTimeout(() => {
+                feedback.style.opacity = '0';
+                feedback.style.transform = 'translate(-50%, 20px)';
+            }, 2000);
+        }
+
+        renderCards();
+    </script>
+</body>
+</html>
